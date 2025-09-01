@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-AI-Powered Task Manager - Flask Backend (LLM + Rule-based)
-----------------------------------------------------------
+AI-Powered Task Manager - Flask Backend (LLM + Rule-based, Chatty UI)
+--------------------------------------------------------------------
 - To-Do List API (in-memory)
-- Assistant endpoint /api/ai that converts natural language into a function call
-  and executes it. Uses OpenAI if OPENAI_API_KEY is set; else uses a rule-based fallback.
-- Mode endpoint /api/mode to reveal which brain is active (no-store cached).
+- Assistant endpoint /api/ai: conversational replies + optional action execution
+  Uses OpenAI if OPENAI_API_KEY is set; else falls back to a rules engine.
+- Mode endpoint /api/mode: which brain is active (no-store).
 
 Env:
-- OPENAI_API_KEY  (required for LLM mode)
-- OPENAI_MODEL    (optional; default: gpt-3.5-turbo)
+  OPENAI_API_KEY  (required for LLM mode)
+  OPENAI_MODEL    (optional; defaults to gpt-3.5-turbo)
 
 Run:
   pip install -r requirements.txt
@@ -21,10 +21,7 @@ from flask import Flask, jsonify, request, send_from_directory, make_response
 from dataclasses import dataclass, asdict
 from threading import Lock
 from typing import Dict, List
-import os
-import time
-import re
-import json
+import os, time, re, json
 
 # ----------------------------------------------------------------------------
 # Data model & storage
@@ -95,30 +92,77 @@ QUOTE_PATTERNS = [
     re.compile(r'“([^”]+)”'),
 ]
 
+def _extract_id(low: str) -> int | None:
+    for word, num in ORDINALS.items():
+        if re.search(rf'\b{word}\b', low):
+            return num
+    for pat in NUM_PATTERNS:
+        m = pat.search(low)
+        if m:
+            try:
+                return int(m.group(1))
+            except:
+                continue
+    return None
+
+def _extract_quotes(text: str) -> str | None:
+    for pat in QUOTE_PATTERNS:
+        m = pat.search(text)
+        if m:
+            return m.group(1).strip()
+    return None
+
+def _extract_description(text: str) -> str:
+    q = _extract_quotes(text)
+    if q:
+        return q
+    low = text.lower()
+    prefixes = ["please ", "pls ", "kindly ", "can you ", "could you ", "would you ",
+                "add ", "create ", "remember ", "note ", "put "]
+    cleaned = low
+    for p in prefixes:
+        if cleaned.startswith(p):
+            cleaned = cleaned[len(p):]
+    cleaned = re.sub(r'\s+to (my|the) list$', '', cleaned).strip()
+    cleaned = re.sub(r'^(task|todo)\s*[:\-]\s*', '', cleaned).strip()
+    start_idx = text.lower().find(cleaned)
+    if start_idx != -1:
+        candidate = text[start_idx:start_idx+len(cleaned)].strip()
+    else:
+        candidate = cleaned.strip()
+    return candidate
+
 class RuleBrain:
-    def parse(self, text: str) -> Dict:
+    """Maps NL → {function, parameters} or returns None for pure chat."""
+    def parse(self, text: str) -> Dict | None:
         t = text.strip()
         if not t:
             raise ValueError("Empty message")
         low = t.lower()
 
+        # Conversational (no action)
+        if re.search(r'\b(hi|hello|hey|good (morning|afternoon|evening))\b', low):
+            return None
+        if "what can you do" in low or "help" in low:
+            return None
+
         # View
-        if any(k in low for k in ["show", "list", "view", "what do", "what's on", "whats on", "todo", "tasks"]):
-            if any(k in low for k in ["add ", "create ", "new "]):
+        if any(k in low for k in ["show", "list", "view", "todo", "tasks", "what do i have"]):
+            if any(k in low for k in ["add ", "create ", "new "]):  # avoid "show and add"
                 pass
             else:
                 return {"function": "viewTasks", "parameters": {}}
 
         # Complete
         if any(k in low for k in ["complete", "done", "finish", "mark as done", "mark done", "check off", "tick"]):
-            task_id = self._extract_id(low)
+            task_id = _extract_id(low)
             if task_id is None:
                 raise ValueError("Missing task number to complete")
             return {"function": "completeTask", "parameters": {"task_id": task_id}}
 
         # Delete
         if any(k in low for k in ["delete", "remove", "trash", "get rid of", "discard", "clear task"]):
-            task_id = self._extract_id(low)
+            task_id = _extract_id(low)
             if task_id is None:
                 raise ValueError("Missing task number to delete")
             return {"function": "deleteTask", "parameters": {"task_id": task_id}}
@@ -126,73 +170,29 @@ class RuleBrain:
         # Add
         if any(low.startswith(k) for k in ["add", "create", "new ", "note ", "remember ", "put "]) or \
            "add " in low or "please add" in low or "remember to" in low:
-            desc = self._extract_description(t)
+            desc = _extract_description(t)
             if not desc:
                 raise ValueError("Missing task description to add")
             return {"function": "addTask", "parameters": {"description": desc}}
 
-        # Quoted add fall-back
-        q = self._extract_quotes(t)
+        # Quoted-only add
+        q = _extract_quotes(t)
         if q:
             return {"function": "addTask", "parameters": {"description": q}}
 
-        # Other view phrases
-        if any(k in low for k in ["show me", "view my", "see my", "open my list"]):
-            return {"function": "viewTasks", "parameters": {}}
-
-        # Short message → add
-        if len(t.split()) <= 6:
+        # Short message → likely add description
+        if len(t.split()) <= 3 and not re.search(r'\b(delete|remove|done|complete|show|list|view)\b', low):
             return {"function": "addTask", "parameters": {"description": t}}
 
-        # Default
+        # Default to view
         return {"function": "viewTasks", "parameters": {}}
-
-    def _extract_quotes(self, text: str) -> str | None:
-        for pat in QUOTE_PATTERNS:
-            m = pat.search(text)
-            if m:
-                return m.group(1).strip()
-        return None
-
-    def _extract_description(self, text: str) -> str:
-        q = self._extract_quotes(text)
-        if q:
-            return q
-        low = text.lower()
-        prefixes = ["please ", "pls ", "kindly ", "can you ", "could you ", "would you ",
-                    "add ", "create ", "remember ", "note ", "put "]
-        cleaned = low
-        for p in prefixes:
-            if cleaned.startswith(p):
-                cleaned = cleaned[len(p):]
-        cleaned = re.sub(r'\s+to (my|the) list$', '', cleaned).strip()
-        cleaned = re.sub(r'^(task|todo)\s*[:\-]\s*', '', cleaned).strip()
-        start_idx = text.lower().find(cleaned)
-        if start_idx != -1:
-            candidate = text[start_idx:start_idx+len(cleaned)].strip()
-        else:
-            candidate = cleaned.strip()
-        return candidate
-
-    def _extract_id(self, low: str) -> int | None:
-        for word, num in ORDINALS.items():
-            if re.search(rf'\b{word}\b', low):
-                return num
-        for pat in NUM_PATTERNS:
-            m = pat.search(low)
-            if m:
-                try:
-                    return int(m.group(1))
-                except:
-                    continue
-        return None
 
 # ----------------------------------------------------------------------------
 # LLM assistant (OpenAI) - JSON-only with fallback
 # ----------------------------------------------------------------------------
 class LLMBrain:
     def __init__(self) -> None:
-        from openai import OpenAI  # lazy import
+        from openai import OpenAI
         self.client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
         self.model = os.environ.get("OPENAI_MODEL", "gpt-3.5-turbo")
         self.system = (
@@ -201,31 +201,31 @@ class LLMBrain:
             'Format: {"function":"...","parameters":{...}}'
         )
 
-    def parse(self, user_text: str) -> dict:
-        # Try JSON mode (strict)
+    def parse(self, user_text: str) -> dict | None:
+        # Filter conversational greetings/help → None (let server craft reply)
+        if re.search(r'\b(hi|hello|hey|good (morning|afternoon|evening))\b', user_text.lower()) or \
+           ("what can you do" in user_text.lower() or "help" in user_text.lower()):
+            return None
+        # JSON mode
         try:
             resp = self.client.chat.completions.create(
                 model=self.model,
-                messages=[
-                    {"role": "system", "content": self.system},
-                    {"role": "user", "content": user_text},
-                ],
+                messages=[{"role": "system", "content": self.system},
+                          {"role": "user", "content": user_text}],
                 temperature=0,
                 response_format={"type": "json_object"},
             )
             content = (resp.choices[0].message.content or "").strip()
             data = json.loads(content)
             if not isinstance(data, dict) or "function" not in data or "parameters" not in data:
-                raise ValueError(f"Invalid JSON shape: {data!r}")
+                raise ValueError("Invalid JSON shape")
             return data
         except Exception:
             # Fallback: normal completion then extract JSON object
             resp = self.client.chat.completions.create(
                 model=self.model,
-                messages=[
-                    {"role": "system", "content": self.system},
-                    {"role": "user", "content": user_text},
-                ],
+                messages=[{"role": "system", "content": self.system},
+                          {"role": "user", "content": user_text}],
                 temperature=0,
             )
             text = (resp.choices[0].message.content or "").strip()
@@ -233,8 +233,7 @@ class LLMBrain:
                 text = text.strip("`")
                 if "\n" in text:
                     text = text.split("\n", 1)[1].strip()
-            start = text.find("{")
-            end = text.rfind("}")
+            start = text.find("{"); end = text.rfind("}")
             if start == -1 or end == -1 or end <= start:
                 raise ValueError(f"LLM did not return JSON: {text!r}")
             data = json.loads(text[start:end+1])
@@ -243,21 +242,19 @@ class LLMBrain:
             return data
 
 # ----------------------------------------------------------------------------
-# Flask app setup
+# Flask app
 # ----------------------------------------------------------------------------
 app = Flask(__name__, static_folder='.', static_url_path='')
 
 def llm_available() -> bool:
     return bool(os.environ.get("OPENAI_API_KEY"))
 
-# Prepare brains
 rule_brain = RuleBrain()
 llm_brain = None
 if llm_available():
     try:
         llm_brain = LLMBrain()
     except Exception as e:
-        # If init fails, log and stick to rules
         import traceback; traceback.print_exc()
         print("LLM init failed:", e)
         llm_brain = None
@@ -266,7 +263,6 @@ if llm_available():
 def serve_index():
     return send_from_directory('.', 'index.html')
 
-# Mode endpoint (for UI badge) — no-store to avoid caching
 @app.get('/api/mode')
 def get_mode():
     mode = "llm" if (llm_brain is not None) else "rules"
@@ -275,7 +271,7 @@ def get_mode():
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
-# --------------------------- API: Tasks -------------------------------------
+# --------------------------- Tasks API --------------------------------------
 @app.post('/api/tasks')
 def create_task():
     data = request.get_json(silent=True) or {}
@@ -304,7 +300,33 @@ def delete_task(task_id: int):
         return jsonify({'error': f'task {task_id} not found'}), 404
     return ('', 204)
 
-# --------------------------- API: Assistant ---------------------------------
+# --------------------------- Assistant API ----------------------------------
+def _friendly_reply(decision: dict | None, result, message: str) -> str:
+    """Generate a chatty response matching the screenshot style."""
+    low = message.lower()
+    # greetings / help
+    if decision is None:
+        if re.search(r'\b(hi|hello|hey|good (morning|afternoon|evening))\b', low):
+            return "Good morning! How can I assist you today?"
+        if "what can you do" in low or "help" in low:
+            return ('AI: "I can help you manage your tasks. You can ask me to add, '
+                    'complete, or delete tasks from your to-do list. You can also '
+                    'ask me to show you all your tasks."')
+        return "I'm here to help with your tasks. Try: add \"buy milk\" or show my list."
+
+    fn = decision.get("function")
+    p = decision.get("parameters", {})
+    if fn == "addTask":
+        return f'Added: {p.get("description","(no description)")} 👍'
+    if fn == "viewTasks":
+        count = len(result or [])
+        return f"Here are your tasks ({count})."
+    if fn == "completeTask":
+        return f"Completed task #{p.get('task_id')} ✅"
+    if fn == "deleteTask":
+        return f"Deleted task #{p.get('task_id')} 🗑"
+    return "Done."
+
 @app.post('/api/ai')
 def ai_route():
     data = request.get_json(silent=True) or {}
@@ -313,19 +335,21 @@ def ai_route():
     if not message:
         return jsonify({'error': 'message is required'}), 400
 
+    # Parse with chosen brain
     try:
         if llm_brain is not None:
-            decision = llm_brain.parse(message)
+            decision = llm_brain.parse(message)  # may be None for greetings/help
             brain_used = "llm"
         else:
-            decision = rule_brain.parse(message)
+            decision = rule_brain.parse(message)  # may be None
             brain_used = "rules"
     except Exception as e:
-        return jsonify({'error': str(e), 'mode': 'llm' if llm_brain else 'rules'}), 400
+        return jsonify({'error': str(e), 'mode': brain_used}), 400
 
+    # Execute if we have an action
     result = None
     status = 200
-    if execute:
+    if execute and decision:
         fn = decision.get('function')
         params = decision.get('parameters', {})
         if fn == 'addTask':
@@ -356,7 +380,9 @@ def ai_route():
             result = {'deleted': tid}
             status = 200
 
-    return jsonify({'mode': brain_used, 'decision': decision, 'executed': execute, 'result': result}), status
+    reply = _friendly_reply(decision, result, message)
+    return jsonify({'mode': brain_used, 'decision': decision, 'executed': bool(execute and decision),
+                    'result': result, 'reply': reply}), status
 
 # ----------------------------------------------------------------------------
 # Entrypoint

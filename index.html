@@ -3,182 +3,193 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI-Powered Task Manager</title>
+  <title>Task Manager + AI Assistant</title>
   <style>
-    :root {
-      --bg: #0b1020; --panel: #131a2a; --ink: #e8eefc; --muted: #9fb0d0;
-      --accent: #6aa7ff; --accent-2: #7cf29a; --danger: #ff6a6a;
-      --shadow: rgba(0,0,0,0.2); --radius: 16px;
+    :root{
+      --bg:#0b0f14;--panel:#171c22;--ink:#e9f1ff;--muted:#9bb0ca;
+      --cyan:#2dd4ff;--green:#22c55e;--red:#ef4444;--shadow:rgba(0,0,0,.35);
+      --chip:#0f141a;--radius:14px;
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; background: linear-gradient(180deg, #0b1020, #0f1830);
-      color: var(--ink); font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto;
-      min-height: 100vh; display: grid; place-items: center; padding: 24px;
-    }
-    .app {
-      width: min(1000px, 95vw); background: var(--panel); border-radius: var(--radius);
-      box-shadow: 0 10px 30px var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.04);
-      padding: 24px;
-    }
-    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-    h1 { margin: 0; font-size: 24px; letter-spacing: 0.2px; }
-    .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
-    .mode { font-size: 12px; color: var(--muted); padding: 4px 8px; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px;}
-    .grid { display: grid; grid-template-columns: 1fr 380px; gap: 18px; }
-    .panel { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 16px; }
-    .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-top: 8px; }
-    input[type="text"] {
-      width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08);
-      background: rgba(255,255,255,0.03); color: var(--ink); outline: none;
-    }
-    input[type="text"]::placeholder { color: #8fa3c7; }
-    button {
-      padding: 12px 16px; border-radius: 12px; border: 0;
-      background: linear-gradient(180deg, var(--accent), #3b7cff);
-      color: white; font-weight: 600; cursor: pointer;
-      box-shadow: 0 6px 16px rgba(58,111,255,0.3);
-      transition: transform 0.08s ease, box-shadow 0.2s ease;
-    }
-    button:hover { transform: translateY(-1px); }
-    button:active { transform: translateY(0); }
-    .list { margin-top: 8px; display: grid; gap: 10px; }
-    .card {
-      padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.03);
-      display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
-      border: 1px solid rgba(255,255,255,0.06);
-    }
-    .checkbox { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--accent);
-      display: grid; place-items: center; cursor: pointer; user-select: none; }
-    .checkbox.done { background: var(--accent-2); border-color: var(--accent-2); }
-    .desc { font-weight: 600; }
-    .desc.done { color: var(--muted); text-decoration: line-through; }
-    .delete { background: linear-gradient(180deg, var(--danger), #e84343); box-shadow: 0 6px 16px rgba(232,67,67,0.25); }
-    .chat { display: grid; grid-template-rows: auto 1fr auto; height: 100%; gap: 10px; }
-    .chatlog { overflow: auto; max-height: 380px; display: grid; gap: 10px; }
-    .bubble { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); padding: 10px 12px; border-radius: 12px; font-size: 14px; white-space: pre-wrap; }
-    .bubble.me { background: rgba(122,167,255,0.12); }
-    .bubble.ai { background: rgba(124,242,154,0.12); }
-    footer { margin-top: 12px; color: var(--muted); font-size: 12px; text-align: center; }
-    a { color: var(--accent-2); text-decoration: none; }
+    *{box-sizing:border-box}
+    body{margin:0;background:#0b0f14;color:var(--ink);font:15px/1.5 system-ui,Segoe UI,Roboto;
+         min-height:100vh;padding:24px;display:grid;place-items:center}
+    .app{width:min(1100px,96vw);background:var(--panel);border-radius:18px;padding:22px;
+         box-shadow:0 20px 60px var(--shadow), inset 0 0 0 1px rgba(255,255,255,.04)}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+    h1{margin:0;font-size:22px;color:var(--cyan);letter-spacing:.3px}
+    .toolbar{display:flex;gap:8px;align-items:center}
+    .mode{font-size:12px;color:var(--muted);padding:6px 10px;border:1px solid rgba(255,255,255,.08);border-radius:999px}
+    .btn{padding:10px 14px;border:0;border-radius:10px;cursor:pointer;color:white}
+    .btn-refresh{background:#3b82f6}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px}
+    .panel{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:16px}
+    .title{font-weight:800;margin:0 0 12px 0;color:var(--cyan);font-size:20px}
+    .filters{display:flex;gap:10px;margin-bottom:10px}
+    .search{flex:1;display:flex;gap:8px}
+    input,select{background:#0f141a;border:1px solid rgba(255,255,255,.08);color:var(--ink);border-radius:10px;padding:10px 12px;outline:0}
+    .list{display:grid;gap:10px;max-height:420px;overflow:auto;margin-top:10px}
+    .card{background:#0f141a;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:12px;display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center}
+    .desc{font-weight:600}
+    .desc.done{text-decoration:line-through;color:var(--muted)}
+    .pill{border-radius:10px;padding:8px 10px;border:0}
+    .pill-green{background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.4);color:#c9f7d9}
+    .pill-red{background:rgba(239,68,68,.18);border:1px solid rgba(239,68,68,.45);color:#ffd5d5}
+    .addrow{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:12px}
+    .btn-add{background:linear-gradient(180deg,#5794ff,#3b7cff)}
+    /* Chat */
+    .chatlog{max-height:460px;overflow:auto;display:grid;gap:8px}
+    .bubble{background:#0f141a;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;white-space:pre-wrap}
+    .you{color:#93c5fd}
+    .ai{color:#86efac}
+    .sendrow{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:10px}
+    .btn-send{background:linear-gradient(180deg,#22c55e,#16a34a)}
   </style>
 </head>
 <body>
   <main class="app">
     <header>
       <div>
-        <h1>AI-Powered Task Manager</h1>
-        <div class="subtitle">To-Do List + tiny Flask API + AI assistant</div>
+        <h1>Task Manager</h1>
       </div>
       <div class="toolbar">
-        <span class="mode" id="modeBadge">mode: …</span>
-        <button id="refreshBtn" title="Refresh list">↻ Refresh</button>
+        <span id="modeBadge" class="mode">mode: …</span>
+        <button id="refreshBtn" class="btn btn-refresh">↻ Refresh</button>
       </div>
     </header>
 
     <div class="grid">
+      <!-- Left: Tasks -->
       <section class="panel">
-        <h3>Tasks</h3>
-        <section class="row" aria-label="Add a new task">
-          <input id="taskInput" type="text" placeholder="Add a new task… e.g., Buy milk" />
-          <button id="addBtn">Add Task</button>
-        </section>
-        <div class="list" id="taskList" aria-live="polite"></div>
+        <h2 class="title">Task Manager</h2>
+
+        <div class="filters">
+          <div class="search" style="flex:1">
+            <input id="searchInput" type="text" placeholder="Search tasks..." />
+          </div>
+          <select id="filterSelect" title="Filter">
+            <option value="all">All</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+          </select>
+          <select id="sortSelect" title="Sort">
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+          </select>
+        </div>
+
+        <div id="taskList" class="list" aria-live="polite"></div>
+
+        <div class="addrow">
+          <input id="taskInput" type="text" placeholder="New task..." />
+          <button id="addBtn" class="btn btn-add">Add Task</button>
+        </div>
       </section>
 
-      <section class="panel chat">
-        <h3>Assistant</h3>
-        <div class="chatlog" id="chatLog"></div>
-        <div>
-          <div class="row">
-            <input id="chatInput" type="text" placeholder="Say: add 'call mom', show my list, done with task 2, remove #3…" />
-            <button id="sendBtn">Send</button>
-          </div>
-          <div class="subtitle" style="margin-top:6px;">
-            The assistant returns a JSON decision and executes it:
-            <code>addTask(description)</code>, <code>viewTasks()</code>, <code>completeTask(task_id)</code>, <code>deleteTask(task_id)</code>.
-          </div>
+      <!-- Right: AI Assistant -->
+      <section class="panel">
+        <h2 class="title">AI Assistant</h2>
+
+        <div id="chatLog" class="chatlog"></div>
+
+        <div class="sendrow">
+          <input id="chatInput" type="text" placeholder="Talk to AI..." />
+          <button id="sendBtn" class="btn btn-send">Send</button>
         </div>
       </section>
     </div>
-
-    <footer>Built for GitHub Codespaces</footer>
   </main>
 
   <script>
-    const $ = (sel) => document.querySelector(sel);
+    const $ = (s)=>document.querySelector(s);
     const api = {
-      async list() {
-        const r = await fetch('/api/tasks'); if (!r.ok) throw new Error('Failed to load tasks'); return r.json();
-      },
-      async add(description) {
-        const r = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description }) });
-        if (!r.ok) throw new Error('Failed to add task'); return r.json();
-      },
-      async complete(id) {
-        const r = await fetch(`/api/tasks/${id}/complete`, { method: 'PATCH' });
-        if (!r.ok) throw new Error('Failed to complete task'); return r.json();
-      },
-      async remove(id) {
-        const r = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
-        if (!r.ok && r.status !== 204) throw new Error('Failed to delete task'); return true;
-      },
-      async chat(message, execute=true) {
-        const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, execute }) });
-        const data = await r.json(); if (!r.ok) throw new Error(data.error || 'Assistant error'); return data;
-      },
-      async mode() { const r = await fetch('/api/mode', { cache: 'no-store' }); return r.json(); }
+      async list(){ const r=await fetch('/api/tasks'); if(!r.ok) throw new Error('Load failed'); return r.json(); },
+      async add(d){ const r=await fetch('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({description:d})}); if(!r.ok) throw new Error('Add failed'); return r.json(); },
+      async complete(id){ const r=await fetch(`/api/tasks/${id}/complete`,{method:'PATCH'}); if(!r.ok) throw new Error('Complete failed'); return r.json(); },
+      async remove(id){ const r=await fetch(`/api/tasks/${id}`,{method:'DELETE'}); if(!r.ok && r.status!==204) throw new Error('Delete failed'); return true; },
+      async chat(message, execute=true){ const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,execute})}); const data=await r.json(); if(!r.ok) throw new Error(data.error||'Assistant error'); return data; },
+      async mode(){ const r=await fetch('/api/mode',{cache:'no-store'}); return r.json(); }
     };
 
-    function render(tasks) {
-      const list = $('#taskList'); list.innerHTML = ''; const frag = document.createDocumentFragment();
-      for (const t of tasks) {
-        const card = document.createElement('div'); card.className = 'card';
-        const checkbox = document.createElement('div'); checkbox.className = 'checkbox' + (t.completed ? ' done' : '');
-        checkbox.textContent = t.completed ? '✓' : ''; checkbox.title = 'Mark complete';
-        checkbox.addEventListener('click', async () => { if (!t.completed) { await api.complete(t.id); await load(); }});
-        const desc = document.createElement('div'); desc.className = 'desc' + (t.completed ? ' done' : ''); desc.textContent = t.description;
-        const del = document.createElement('button'); del.className = 'delete'; del.textContent = 'Delete'; del.title = 'Delete task';
-        del.addEventListener('click', async () => { await api.remove(t.id); await load(); });
-        card.appendChild(checkbox); card.appendChild(desc); card.appendChild(del); frag.appendChild(card);
+    // State + filters
+    let tasks = [];
+    const state = { search:'', filter:'all', sort:'newest' };
+
+    function applyFilters(items){
+      let out = items.slice();
+      if(state.search){
+        const q=state.search.toLowerCase();
+        out = out.filter(t=>t.description.toLowerCase().includes(q));
+      }
+      if(state.filter==='active') out = out.filter(t=>!t.completed);
+      if(state.filter==='completed') out = out.filter(t=>t.completed);
+      out.sort((a,b)=> state.sort==='oldest' ? a.created_at - b.created_at : b.created_at - a.created_at);
+      return out;
+    }
+
+    function render(){
+      const list = $('#taskList'); list.innerHTML='';
+      const frag=document.createDocumentFragment();
+      for(const t of applyFilters(tasks)){
+        const card=document.createElement('div'); card.className='card';
+        const desc=document.createElement('div'); desc.className='desc'+(t.completed?' done':''); desc.textContent=t.description;
+        const completeBtn=document.createElement('button'); completeBtn.className='pill pill-green'; completeBtn.textContent='✓';
+        completeBtn.title='Complete';
+        completeBtn.disabled=t.completed;
+        completeBtn.addEventListener('click', async ()=>{ if(!t.completed){ await api.complete(t.id); await load(); }});
+        const delBtn=document.createElement('button'); delBtn.className='pill pill-red'; delBtn.textContent='🗑'; delBtn.title='Delete';
+        delBtn.addEventListener('click', async ()=>{ await api.remove(t.id); await load(); });
+        const dot=document.createElement('div'); dot.style.width='10px'; dot.style.height='10px';
+        dot.style.borderRadius='50%'; dot.style.background=t.completed?'#22c55e':'#64748b';
+        card.appendChild(dot); card.appendChild(desc); card.appendChild(completeBtn); card.appendChild(delBtn);
+        frag.appendChild(card);
       }
       list.appendChild(frag);
     }
 
-    async function load() { try { render(await api.list()); } catch (e) { alert(e.message); } }
-    async function setModeBadge() {
-      try {
-        const info = await api.mode();
-        $('#modeBadge').textContent = info.model ? `mode: ${info.mode} (${info.model})` : `mode: ${info.mode}`;
-      } catch { $('#modeBadge').textContent = 'mode: …'; }
+    async function load(){
+      tasks = await api.list(); render();
     }
-    async function addFromInput() {
-      const input = $('#taskInput'); const text = input.value.trim(); if (!text) return;
-      try { await api.add(text); input.value=''; await load(); } catch (e) { alert(e.message); }
+
+    function addBubble(text, who='you'){
+      const n=document.createElement('div'); n.className='bubble '+(who==='you'?'you':'ai'); n.textContent=(who==='you'?'You: ':'AI: ')+text;
+      $('#chatLog').appendChild(n); $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
     }
-    function addBubble(text, who='me') {
-      const node = document.createElement('div'); node.className = 'bubble ' + who; node.textContent = text;
-      $('#chatLog').appendChild(node); $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
-    }
-    function pretty(obj) { try { return JSON.stringify(obj, null, 2); } catch { return String(obj); } }
-    async function sendChat() {
-      const input = $('#chatInput'); const msg = input.value.trim(); if (!msg) return; addBubble(msg,'me'); input.value='';
-      try { const data = await api.chat(msg, true);
-        addBubble(`Decision: ${pretty(data.decision)}${data.result ? `\nResult: ${pretty(data.result)}` : ''}`, 'ai');
+
+    async function sendChat(){
+      const input=$('#chatInput'); const msg=input.value.trim(); if(!msg) return;
+      addBubble(msg,'you'); input.value='';
+      try{
+        const data=await api.chat(msg,true);
+        if(data.reply) addBubble(data.reply,'ai');
+        if(data.executed && data.decision){
+          addBubble(`executed: ${data.decision.function}`,'ai');
+        }
         await load(); await setModeBadge();
-      } catch (e) { addBubble(`Error: ${e.message}`, 'ai'); }
+      }catch(e){ addBubble(`error: ${e.message}`,'ai'); }
+    }
+
+    async function addFromInput(){
+      const input=$('#taskInput'); const text=input.value.trim(); if(!text) return;
+      await api.add(text); input.value=''; await load();
+    }
+
+    async function setModeBadge(){
+      try{ const info=await api.mode(); $('#modeBadge').textContent = info.model?`mode: ${info.mode} (${info.model})`:`mode: ${info.mode}`; }
+      catch{ $('#modeBadge').textContent='mode: …'; }
     }
 
     // Wire up
     $('#addBtn').addEventListener('click', addFromInput);
-    $('#taskInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addFromInput(); });
+    $('#taskInput').addEventListener('keydown', e=>{ if(e.key==='Enter') addFromInput(); });
     $('#sendBtn').addEventListener('click', sendChat);
-    $('#chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
-    $('#refreshBtn').addEventListener('click', () => { load(); setModeBadge(); });
+    $('#chatInput').addEventListener('keydown', e=>{ if(e.key==='Enter') sendChat(); });
+    $('#refreshBtn').addEventListener('click', ()=>{ load(); setModeBadge(); });
+    $('#searchInput').addEventListener('input', e=>{ state.search = e.target.value; render(); });
+    $('#filterSelect').addEventListener('change', e=>{ state.filter = e.target.value; render(); });
+    $('#sortSelect').addEventListener('change', e=>{ state.sort = e.target.value; render(); });
 
     // Init
-    setModeBadge();
-    load();
+    setModeBadge(); load();
   </script>
 </body>
 </html>
