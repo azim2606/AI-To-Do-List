@@ -5,19 +5,19 @@ AI-Powered Task Manager - Flask Backend (LLM + Rule-based)
 - To-Do List API (in-memory)
 - Assistant endpoint /api/ai that converts natural language into a function call
   and executes it. Uses OpenAI if OPENAI_API_KEY is set; else uses a rule-based fallback.
-- Mode endpoint /api/mode to reveal which brain is active.
+- Mode endpoint /api/mode to reveal which brain is active (no-store cached).
 
-Environment:
-- OPENAI_API_KEY: if present, LLM mode is available
-- OPENAI_MODEL: optional (default: gpt-4o-mini)
+Env:
+- OPENAI_API_KEY  (required for LLM mode)
+- OPENAI_MODEL    (optional; default: gpt-3.5-turbo)
 
 Run:
-    pip install -r requirements.txt
-    python app.py
+  pip install -r requirements.txt
+  python app.py
 """
 from __future__ import annotations
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, make_response
 from dataclasses import dataclass, asdict
 from threading import Lock
 from typing import Dict, List
@@ -102,29 +102,30 @@ class RuleBrain:
             raise ValueError("Empty message")
         low = t.lower()
 
-        # View intent
+        # View
         if any(k in low for k in ["show", "list", "view", "what do", "what's on", "whats on", "todo", "tasks"]):
             if any(k in low for k in ["add ", "create ", "new "]):
                 pass
             else:
                 return {"function": "viewTasks", "parameters": {}}
 
-        # Complete intent
+        # Complete
         if any(k in low for k in ["complete", "done", "finish", "mark as done", "mark done", "check off", "tick"]):
             task_id = self._extract_id(low)
             if task_id is None:
                 raise ValueError("Missing task number to complete")
             return {"function": "completeTask", "parameters": {"task_id": task_id}}
 
-        # Delete intent
+        # Delete
         if any(k in low for k in ["delete", "remove", "trash", "get rid of", "discard", "clear task"]):
             task_id = self._extract_id(low)
             if task_id is None:
                 raise ValueError("Missing task number to delete")
             return {"function": "deleteTask", "parameters": {"task_id": task_id}}
 
-        # Add intent
-        if any(low.startswith(k) for k in ["add", "create", "new ", "note ", "remember ", "put "] ) or "add " in low or "please add" in low or "remember to" in low:
+        # Add
+        if any(low.startswith(k) for k in ["add", "create", "new ", "note ", "remember ", "put "]) or \
+           "add " in low or "please add" in low or "remember to" in low:
             desc = self._extract_description(t)
             if not desc:
                 raise ValueError("Missing task description to add")
@@ -135,12 +136,15 @@ class RuleBrain:
         if q:
             return {"function": "addTask", "parameters": {"description": q}}
 
+        # Other view phrases
         if any(k in low for k in ["show me", "view my", "see my", "open my list"]):
             return {"function": "viewTasks", "parameters": {}}
 
+        # Short message → add
         if len(t.split()) <= 6:
             return {"function": "addTask", "parameters": {"description": t}}
 
+        # Default
         return {"function": "viewTasks", "parameters": {}}
 
     def _extract_quotes(self, text: str) -> str | None:
@@ -155,7 +159,8 @@ class RuleBrain:
         if q:
             return q
         low = text.lower()
-        prefixes = ["please ", "pls ", "kindly ", "can you ", "could you ", "would you ", "add ", "create ", "remember ", "note ", "put "]
+        prefixes = ["please ", "pls ", "kindly ", "can you ", "could you ", "would you ",
+                    "add ", "create ", "remember ", "note ", "put "]
         cleaned = low
         for p in prefixes:
             if cleaned.startswith(p):
@@ -183,57 +188,59 @@ class RuleBrain:
         return None
 
 # ----------------------------------------------------------------------------
-# LLM assistant (OpenAI) - JSON-only mapping
+# LLM assistant (OpenAI) - JSON-only with fallback
 # ----------------------------------------------------------------------------
 class LLMBrain:
     def __init__(self) -> None:
         from openai import OpenAI  # lazy import
         self.client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
-        self.model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+        self.model = os.environ.get("OPENAI_MODEL", "gpt-3.5-turbo")
         self.system = (
-            "You are an AI assistant for a To-Do List application. "
-            "Your ONLY job is to output a JSON function call from this set:\n\n"
-            "addTask(description: string)\n"
-            "viewTasks()\n"
-            "completeTask(task_id: int)\n"
-            "deleteTask(task_id: int)\n\n"
-            "Rules:\n"
-            '- Respond with JSON ONLY like {"function":"...", "parameters":{...}}\n'
-            "- Never add text outside JSON.\n"
-            "- Map ordinals/cardinals to integers (first=1, second=2, ...).\n"
-            "- If intent is view list -> viewTasks().\n"
-            "- If mark done -> completeTask(task_id).\n"
-            "- If remove -> deleteTask(task_id).\n"
-            "- If add -> addTask(description) with trimmed, non-empty description.\n"
+            "You output ONLY one JSON object with a function call from:\n"
+            "addTask(description: string)\nviewTasks()\ncompleteTask(task_id: int)\ndeleteTask(task_id: int)\n"
+            'Format: {"function":"...","parameters":{...}}'
         )
 
-    def parse(self, user_text: str) -> Dict:
-        # Use Chat Completions to keep compatibility. Response MUST be JSON.
-        resp = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": self.system},
-                {"role": "user", "content": user_text},
-            ],
-            temperature=0,
-        )
-        content = resp.choices[0].message.content or ""
-        # Attempt to extract a JSON object
-        text = content.strip()
-        # If model wrapped JSON in backticks, strip them
-        if text.startswith("```"):
-            text = text.strip("`")
-            # remove optional language hint like json\n
-            if "\n" in text:
-                text = text.split("\n", 1)[1]
-        # Parse JSON
+    def parse(self, user_text: str) -> dict:
+        # Try JSON mode (strict)
         try:
-            data = json.loads(text)
+            resp = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": self.system},
+                    {"role": "user", "content": user_text},
+                ],
+                temperature=0,
+                response_format={"type": "json_object"},
+            )
+            content = (resp.choices[0].message.content or "").strip()
+            data = json.loads(content)
             if not isinstance(data, dict) or "function" not in data or "parameters" not in data:
-                raise ValueError("Invalid JSON shape")
+                raise ValueError(f"Invalid JSON shape: {data!r}")
             return data
-        except Exception as e:
-            raise ValueError(f"LLM did not return valid JSON: {e} :: {content!r}")
+        except Exception:
+            # Fallback: normal completion then extract JSON object
+            resp = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": self.system},
+                    {"role": "user", "content": user_text},
+                ],
+                temperature=0,
+            )
+            text = (resp.choices[0].message.content or "").strip()
+            if text.startswith("```"):
+                text = text.strip("`")
+                if "\n" in text:
+                    text = text.split("\n", 1)[1].strip()
+            start = text.find("{")
+            end = text.rfind("}")
+            if start == -1 or end == -1 or end <= start:
+                raise ValueError(f"LLM did not return JSON: {text!r}")
+            data = json.loads(text[start:end+1])
+            if not isinstance(data, dict) or "function" not in data or "parameters" not in data:
+                raise ValueError(f"Invalid JSON shape: {data!r}")
+            return data
 
 # ----------------------------------------------------------------------------
 # Flask app setup
@@ -243,27 +250,30 @@ app = Flask(__name__, static_folder='.', static_url_path='')
 def llm_available() -> bool:
     return bool(os.environ.get("OPENAI_API_KEY"))
 
-def active_mode() -> str:
-    return "llm" if llm_available() else "rules"
-
 # Prepare brains
 rule_brain = RuleBrain()
 llm_brain = None
 if llm_available():
     try:
         llm_brain = LLMBrain()
-    except Exception:
-        # If init fails, stick to rules
+    except Exception as e:
+        # If init fails, log and stick to rules
+        import traceback; traceback.print_exc()
+        print("LLM init failed:", e)
         llm_brain = None
 
 @app.route('/')
 def serve_index():
     return send_from_directory('.', 'index.html')
 
-# Mode endpoint (for UI badge)
+# Mode endpoint (for UI badge) — no-store to avoid caching
 @app.get('/api/mode')
 def get_mode():
-    return jsonify({"mode": active_mode(), "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini") if active_mode()=="llm" else None})
+    mode = "llm" if (llm_brain is not None) else "rules"
+    model = os.environ.get("OPENAI_MODEL", "gpt-3.5-turbo") if mode == "llm" else None
+    resp = make_response(jsonify({"mode": mode, "model": model}))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 # --------------------------- API: Tasks -------------------------------------
 @app.post('/api/tasks')
@@ -300,20 +310,18 @@ def ai_route():
     data = request.get_json(silent=True) or {}
     message = (data.get('message') or '').strip()
     execute = bool(data.get('execute', True))
-
     if not message:
         return jsonify({'error': 'message is required'}), 400
 
-    # Choose brain
-    brain_used = "llm" if llm_brain is not None else "rules"
-
     try:
-        if brain_used == "llm":
+        if llm_brain is not None:
             decision = llm_brain.parse(message)
+            brain_used = "llm"
         else:
             decision = rule_brain.parse(message)
-    except ValueError as e:
-        return jsonify({'error': str(e), 'mode': brain_used}), 400
+            brain_used = "rules"
+    except Exception as e:
+        return jsonify({'error': str(e), 'mode': 'llm' if llm_brain else 'rules'}), 400
 
     result = None
     status = 200
