@@ -5,42 +5,138 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Task Manager + AI Assistant</title>
   <style>
+    /* Sunset Aurora theme */
     :root{
-      --bg:#0b0f14;--panel:#171c22;--ink:#e9f1ff;--muted:#9bb0ca;
-      --cyan:#2dd4ff;--green:#22c55e;--red:#ef4444;--shadow:rgba(0,0,0,.35);
-      --chip:#0f141a;--radius:14px;
+      --bg-top:#0b0f2a;      /* deep navy */
+      --bg-mid1:#24143a;     /* eggplant */
+      --bg-mid2:#4a1b3d;     /* plum */
+      --bg-mid3:#731e32;     /* burgundy */
+      --bg-bot1:#c13d1c;     /* burnt orange */
+      --bg-bot2:#ff6a00;     /* sunset orange */
+
+      --panel: rgba(9, 8, 20, 0.45);          /* glassy panels */
+      --panel-border: rgba(255,255,255,0.10);
+      --ink:#f6eff8;                          /* main text */
+      --muted:#d7cbe0;                        /* muted text */
+
+      --accent:#ff8bd1;                       /* pink accent */
+      --accent-d:#ff5fae;                     /* darker pink */
+
+      --green:#22c55e;
+      --red:#ef4444;
+
+      --shadow: rgba(0,0,0,0.45);
+      --radius:14px;
     }
+
     *{box-sizing:border-box}
-    body{margin:0;background:#0b0f14;color:var(--ink);font:15px/1.5 system-ui,Segoe UI,Roboto;
-         min-height:100vh;padding:24px;display:grid;place-items:center}
-    .app{width:min(1100px,96vw);background:var(--panel);border-radius:18px;padding:22px;
-         box-shadow:0 20px 60px var(--shadow), inset 0 0 0 1px rgba(255,255,255,.04)}
-    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
-    h1{margin:0;font-size:22px;color:var(--cyan);letter-spacing:.3px}
+
+    body{
+      margin:0;
+      background:
+        linear-gradient(180deg,
+          var(--bg-top) 0%,
+          var(--bg-mid1) 22%,
+          var(--bg-mid2) 45%,
+          var(--bg-mid3) 62%,
+          var(--bg-bot1) 82%,
+          var(--bg-bot2) 100%);
+      color:var(--ink);
+      font:15px/1.5 system-ui, Segoe UI, Roboto;
+      min-height:100vh; padding:24px; display:grid; place-items:center;
+    }
+
+    .app{
+      width:min(1100px,96vw);
+      background: transparent;                /* let the gradient show through */
+      border-radius:18px;
+      padding:22px;
+      box-shadow:none;
+    }
+
+    header{
+      display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;
+      background: rgba(3, 5, 14, 0.35);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius:12px; padding:10px 14px;
+    }
+
+    h1{
+      margin:0;font-size:22px;color:var(--ink);letter-spacing:.3px;
+      text-shadow:
+        0 1px 0 rgba(255,255,255,0.15),
+        0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+
     .toolbar{display:flex;gap:8px;align-items:center}
-    .mode{font-size:12px;color:var(--muted);padding:6px 10px;border:1px solid rgba(255,255,255,.08);border-radius:999px}
+    .mode{font-size:12px;color:var(--muted);padding:6px 10px;border:1px solid rgba(255,255,255,.12);border-radius:999px}
+
     .btn{padding:10px 14px;border:0;border-radius:10px;cursor:pointer;color:white}
-    .btn-refresh{background:#3b82f6}
+    .btn-refresh{background:linear-gradient(180deg, var(--accent), var(--accent-d))}
+
     .grid{display:grid;grid-template-columns:1fr 420px;gap:18px}
-    .panel{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:16px}
-    .title{font-weight:800;margin:0 0 12px 0;color:var(--cyan);font-size:20px}
+
+    .panel{
+      background:var(--panel);
+      border:1px solid var(--panel-border);
+      border-radius:16px;padding:16px;
+      box-shadow:0 10px 30px var(--shadow);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+
+    .title{
+      font-weight:800;margin:0 0 12px 0;color:var(--ink);font-size:20px;
+      text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+
     .filters{display:flex;gap:10px;margin-bottom:10px}
     .search{flex:1;display:flex;gap:8px}
-    input,select{background:#0f141a;border:1px solid rgba(255,255,255,.08);color:var(--ink);border-radius:10px;padding:10px 12px;outline:0}
+
+    input,select{
+      background:rgba(15,14,22,0.6);
+      border:1px solid rgba(255,255,255,.12);
+      color:var(--ink);
+      border-radius:10px;padding:10px 12px;outline:0
+    }
+
     .list{display:grid;gap:10px;max-height:420px;overflow:auto;margin-top:10px}
-    .card{background:#0f141a;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:12px;display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center}
+
+    .card{
+      background: rgba(15, 10, 22, 0.55);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:12px;padding:12px;
+      display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center
+    }
+
     .desc{font-weight:600}
     .desc.done{text-decoration:line-through;color:var(--muted)}
+
     .pill{border-radius:10px;padding:8px 10px;border:0}
-    .pill-green{background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.4);color:#c9f7d9}
-    .pill-red{background:rgba(239,68,68,.18);border:1px solid rgba(239,68,68,.45);color:#ffd5d5}
+    .pill-green{
+      background: rgba(34,197,94,0.18);
+      border:1px solid rgba(34,197,94,0.45);
+      color:#d9ffe8
+    }
+    .pill-red{
+      background: rgba(239,68,68,0.20);
+      border:1px solid rgba(239,68,68,0.50);
+      color:#ffe1e1
+    }
+
     .addrow{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:12px}
-    .btn-add{background:linear-gradient(180deg,#5794ff,#3b7cff)}
+    .btn-add{background:linear-gradient(180deg, var(--accent), var(--accent-d))}
+
     /* Chat */
     .chatlog{max-height:460px;overflow:auto;display:grid;gap:8px}
-    .bubble{background:#0f141a;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;white-space:pre-wrap}
-    .you{color:#93c5fd}
-    .ai{color:#86efac}
+    .bubble{
+      background: rgba(15, 10, 22, 0.55);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:12px;padding:10px 12px;white-space:pre-wrap
+    }
+    .you{color:#c8dcff}
+    .ai{color:#ffd6ea}
+
     .sendrow{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:10px}
     .btn-send{background:linear-gradient(180deg,#22c55e,#16a34a)}
   </style>
@@ -48,9 +144,7 @@
 <body>
   <main class="app">
     <header>
-      <div>
-        <h1>Task Manager</h1>
-      </div>
+      <div><h1>Task Manager</h1></div>
       <div class="toolbar">
         <span id="modeBadge" class="mode">mode: …</span>
         <button id="refreshBtn" class="btn btn-refresh">↻ Refresh</button>
@@ -146,9 +240,7 @@
       list.appendChild(frag);
     }
 
-    async function load(){
-      tasks = await api.list(); render();
-    }
+    async function load(){ tasks = await api.list(); render(); }
 
     function addBubble(text, who='you'){
       const n=document.createElement('div'); n.className='bubble '+(who==='you'?'you':'ai'); n.textContent=(who==='you'?'You: ':'AI: ')+text;
@@ -161,9 +253,7 @@
       try{
         const data=await api.chat(msg,true);
         if(data.reply) addBubble(data.reply,'ai');
-        if(data.executed && data.decision){
-          addBubble(`executed: ${data.decision.function}`,'ai');
-        }
+        if(data.executed && data.decision){ addBubble(`executed: ${data.decision.function}`,'ai'); }
         await load(); await setModeBadge();
       }catch(e){ addBubble(`error: ${e.message}`,'ai'); }
     }
